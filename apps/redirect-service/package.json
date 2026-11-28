@@ -1,0 +1,27 @@
+{
+  "name": "redirect-service",
+  "version": "1.0.0",
+  "description": "Node, Mongo, Express API for next.js UI",
+  "keywords": [
+    "node",
+    "express",
+    "mongoose",
+    "api",
+    "devops"
+  ],
+  "license": "ISC",
+  "author": "Deepak Pun",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "npm test",
+    "dev": "node --watch index",
+    "start": "node index"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mongoose": "^9.13.1"
+  }
+}
