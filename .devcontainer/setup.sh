@@ -1,22 +1,14 @@
 #!/bin/bash
-set -e
-echo "Setting up snipscale in Codespaces..."
+echo "Setting up snipscale..."
 
-# Check tools
-node --version
-npm --version
-docker --version
-docker compose version || docker-compose --version
-
-# Install deps if services exist
 if [ -d "apps/redirect-service" ]; then
   echo "Installing redirect-service deps..."
-  (cd apps/redirect-service && npm install)
+  (cd apps/redirect-service && npm install || echo "redirect-service npm install failed, will retry manually")
 fi
 
 if [ -d "apps/frontend" ]; then
   echo "Installing frontend deps..."
-  (cd apps/frontend && npm install)
+  (cd apps/frontend && npm install || echo "frontend npm install failed, will retry manually")
 fi
 
-echo "Setup done. Run: docker compose up --build"
+echo "Setup done. After container starts, run: docker compose up --build"
