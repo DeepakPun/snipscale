@@ -3,12 +3,11 @@
   "image": "mcr.microsoft.com/devcontainers/typescript-node:20",
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:2": {
-      "version": "latest",
-      "moby": true
-    },
-    "ghcr.io/devcontainers/features/github-cli:1": {}
+      "moby": false,
+      "version": "latest"
+    }
   },
-  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postCreateCommand": "bash .devcontainer/setup.sh || true",
   "forwardPorts": [3000, 3001],
   "portsAttributes": {
     "3000": {
@@ -27,11 +26,7 @@
         "esbenp.prettier-vscode",
         "ms-azuretools.vscode-docker",
         "ms-vscode.vscode-json"
-      ],
-      "settings": {
-        "terminal.integrated.defaultProfile.linux": "bash"
-      }
+      ]
     }
-  },
-  "remoteUser": "node"
+  }
 }
