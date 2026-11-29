@@ -1,0 +1,64 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: snipscale-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+    healthcheck:
+      test: ["CMD", "mongosh", "-u", "${MONGO_USER}", "-p", "${MONGO_PASSWORD}", "--authenticationDatabase", "admin", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - snipscale-net
+
+  redirect-service:
+    build:
+      context: ./apps/redirect-service
+      dockerfile: Dockerfile
+    container_name: snipscale-redirect
+    ports:
+      - "${PORT}:${PORT}"
+    env_file: .env
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e 'fetch(\"http://localhost:${PORT}/health\").then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))'"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+    networks:
+      - snipscale-net
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./apps/frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:${PORT}
+    container_name: snipscale-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      redirect-service:
+        condition: service_healthy
+    networks:
+      - snipscale-net
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
+
+networks:
+  snipscale-net:
+    driver: bridge

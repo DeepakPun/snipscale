@@ -5,7 +5,7 @@ A production-grade URL shortener engineered to demonstrate end-to-end Cloud Arch
 ## Architecture Evolution
 This repository evolves incrementally across infrastructure phases and AWS/CNCF certification milestones (tracked via Git tags):
 
-- **Phase 1 (`v0.1-local`):** Next.js frontend, REST API, and PostgreSQL orchestrated via Docker Compose.
+- **Phase 1 (`v0.1-local`):** Next.js frontend, REST API, and MongoDB orchestrated via Docker Compose.
 - **Phase 2 (`v0.2-ci-ecr`):** Multi-stage Docker builds pushed to AWS ECR via GitHub Actions.
 - **Phase 3 (`v0.3-tf-fargate`):** Infrastructure provisioned with Terraform on AWS ECS Fargate behind an ALB.
 - **Phase 4 (`v0.4-microservices`):** Decoupled Analytics Service using AWS SQS and ElastiCache Redis.

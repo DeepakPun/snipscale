@@ -6,9 +6,11 @@ import mongoose from 'mongoose';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
-const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/urlshortener';
+const MONGO_USER = process.env.MONGO_USER;
+const MONGO_PASSWORD = process.env.MONGO_PASSWORD;
+const MONGO_URI = `mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongo:27017/urlshortener?authSource=admin`;
 
-// --- Mongoose Schema & Model (Inline for Phase 1) ---
+// --- Mongoose Schema & Model ---
 const urlSchema = new mongoose.Schema({
     shortCode: { type: String, required: true, unique: true, index: true },
     originalUrl: { type: String, required: true },
@@ -19,7 +21,10 @@ const urlSchema = new mongoose.Schema({
 const Url = mongoose.model('Url', urlSchema);
 
 // --- Middleware ---
-app.use(cors());
+const corsOptions = {
+    origin: process.env.ALLOWED_ORIGIN || 'http://localhost:3000',
+};
+app.use(cors(corsOptions));
 app.use(express.json());
 
 // Basic request logger
@@ -28,7 +33,7 @@ app.use((req, res, next) => {
     next();
 });
 
-// --- Health Check (Crucial for Docker, AWS ALB, and K8s probes) ---
+// --- Health Check ---
 app.get('/health', (req, res) => {
     const isConnected = mongoose.connection.readyState === 1;
     if (isConnected) {
