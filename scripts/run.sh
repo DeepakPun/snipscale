@@ -1,10 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-MODE="${1:-dev}"
+usage() {
+  cat << 'EOF'
+🚀 SnipScale Control Script
+
+Usage: ./scripts/run.sh <command>
+
+Available commands:
+  dev     Start MongoDB in Docker + Next.js & Redirect Service locally (hot-reload)
+  prod    Build and run the full stack inside Docker Compose containers
+  down    Stop all running local dev servers and Docker containers
+  clean   Stop everything and remove containers, volumes, local images & build cache
+
+Example:
+  ./scripts/run.sh dev
+EOF
+}
+
+# Show friendly usage menu if no flag/argument is provided
+if [ -z "${1:-}" ]; then
+  usage
+  exit 0
+fi
+
+MODE="$1"
 
 # Resolve repo root regardless of where the script is called from
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 # Wait for Docker with timeout (max 10 seconds)
@@ -16,7 +39,7 @@ until docker info > /dev/null 2>&1; do
   
   if [ $DOCKER_WAIT_ELAPSED -gt $DOCKER_WAIT_TIMEOUT ]; then
     echo "❌ Docker daemon not responding after ${DOCKER_WAIT_TIMEOUT}s"
-    echo "💡 Try: open /Applications/Docker.app"
+    echo "💡 Try: sudo systemctl start docker (or open Docker Desktop on Mac)"
     exit 1
   fi
   
@@ -77,8 +100,15 @@ case "$MODE" in
     echo "✨ Clean slate ready!"
     ;;
 
+  -h|--help|help)
+    usage
+    exit 0
+    ;;
+
   *)
-    echo "Usage: ./scripts/run.sh [dev|prod|down|clean]"
+    echo "❌ Unknown command: '$MODE'"
+    echo ""
+    usage
     exit 1
     ;;
 esac
