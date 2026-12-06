@@ -107,6 +107,9 @@ export default function Home() {
             Cloud-Native URL Shortener • Connected to{" "}
             <code className="text-emerald-400">{API_URL}</code>
           </p>
+          <p className="text-slate-400 text-sm mt-1">
+            Made with ❤️ and ☕
+          </p>
         </header>
 
         {/* Form */}
