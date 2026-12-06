@@ -109,18 +109,18 @@ case "$MODE" in
     docker compose -f "$DEV_COMPOSE" up --build
     ;;
 
-  prod)
+    prod)
     stop_local_procs
     echo "🚢 Starting SnipScale in PROD mode (${PROD_COMPOSE})..."
     docker compose -f "$PROD_COMPOSE" pull
-    docker compose -f "$PROD_COMPOSE" up --build -d
+    docker compose -f "$PROD_COMPOSE" up -d --remove-orphans
     echo "✅ Stack is running:"
-    echo "   - Frontend: http://localhost:3000"
-    echo "   - API:      http://localhost:3001/health"
+    echo "   - App:    https://labs.deepakpun.com"
+    echo "   - Health: https://labs.deepakpun.com/health"
     echo "💡 Run 'docker compose -f ${PROD_COMPOSE} logs -f' to stream logs or './scripts/run.sh down' to stop."
     ;;
 
-      ci:dry)
+    ci:dry)
     if ! command -v act > /dev/null 2>&1; then
       echo "❌ 'act' is not installed."
       echo "💡 Install with: curl --proto '=https' --tlsv1.2 -sSf https://githubusercontent.com | sudo bash -s -- -b /usr/local/bin"

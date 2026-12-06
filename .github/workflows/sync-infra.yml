@@ -6,8 +6,9 @@ on:
     paths:
       - 'compose.prod.yml'
       - 'nginx.conf'
+      - 'scripts/**'
       - '.github/workflows/sync-infra.yml'
-  workflow_dispatch: # Run manually anytime you update GitHub Secrets
+  workflow_dispatch:
 
 jobs:
   sync:
@@ -27,16 +28,16 @@ jobs:
           REDIRECT_PORT=3001
           EOF
 
-      - name: Copy compose.prod.yml, nginx.conf, and .env to Droplet
+      - name: Copy compose.prod.yml, nginx.conf, scripts, and .env to Droplet
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.DROPLET_HOST }}
           username: ${{ secrets.DROPLET_USER }}
           key: ${{ secrets.DROPLET_SSH_KEY }}
-          source: "compose.prod.yml,nginx.conf,.env"
+          source: "compose.prod.yml,nginx.conf,scripts,.env"
           target: "~/snipscale"
 
-      - name: Reload containers with new config/env
+      - name: Run deployment script on Droplet
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.DROPLET_HOST }}
@@ -44,4 +45,5 @@ jobs:
           key: ${{ secrets.DROPLET_SSH_KEY }}
           script: |
             cd ~/snipscale
-            docker compose -f compose.prod.yml up -d --remove-orphans
+            chmod +x ./scripts/*.sh
+            ./scripts/run.sh prod
