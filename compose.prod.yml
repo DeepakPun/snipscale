@@ -1,0 +1,112 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: snipscale-mongo-prod
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+    expose:
+      - "27017"
+    volumes:
+      - mongo_prod_data:/data/db
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'mongosh -u $$MONGO_INITDB_ROOT_USERNAME -p $$MONGO_INITDB_ROOT_PASSWORD --authenticationDatabase admin --eval "db.adminCommand(''ping'')" || exit 1',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - snipscale-net
+
+  redirect-service:
+    image: ghcr.io/${GITHUB_USERNAME}/snipscale-redirect:${IMAGE_TAG:-latest}
+    container_name: snipscale-redirect-prod
+    pull_policy: always
+    restart: unless-stopped
+    expose:
+      - "${PORT:-3001}"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: ${PORT:-3001}
+      MONGO_URI: mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongo:27017/urlshortener?authSource=admin
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e 'fetch(`http://localhost:${process.env.PORT || 3001}/health`).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))'"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    networks:
+      - snipscale-net
+
+  frontend:
+    image: ghcr.io/${GITHUB_USERNAME}/snipscale-frontend:${IMAGE_TAG:-latest}
+    container_name: snipscale-frontend-prod
+    pull_policy: always
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      NODE_ENV: production
+      INTERNAL_API_URL: http://redirect-service:${PORT:-3001}
+    depends_on:
+      redirect-service:
+        condition: service_healthy
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    networks:
+      - snipscale-net
+
+  nginx:
+    image: nginx:1.31.9-alpine-slim
+    container_name: snipscale-nginx-prod
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - /root/snipscale/certbot_etc:/etc/letsencrypt:ro
+      - /root/snipscale/certbot_www:/var/www/certbot:ro
+    depends_on:
+      - frontend
+      - redirect-service
+      - watchtower
+    networks:
+      - snipscale-net
+
+  watchtower:
+    image: containrrr/watchtower
+    container_name: snipscale-watchtower
+    restart: unless-stopped
+    expose:
+      - "8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /root/.docker/config.json:/config.json:ro
+    environment:
+      WATCHTOWER_HTTP_API_UPDATE: "true"
+      WATCHTOWER_HTTP_API_TOKEN: ${WATCHTOWER_TOKEN}
+      WATCHTOWER_HTTP_API_PERIODIC_POLLS: "false"
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_LABEL_ENABLE: "true"
+    networks:
+      - snipscale-net
+
+volumes:
+  mongo_prod_data:
+
+networks:
+  snipscale-net:
+    driver: bridge

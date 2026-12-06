@@ -1,0 +1,36 @@
+name: test-redirect-service
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'apps/redirect-service/**'
+      - '.github/workflows/test-redirect-service.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'apps/redirect-service/**'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./apps/redirect-service
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: apps/redirect-service/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run redirect-service tests
+        run: npx vitest run

@@ -1,0 +1,20 @@
+name: deploy-redirect-service
+
+on:
+  workflow_run:
+    workflows: ["dockerize-redirect-service"]
+    types: [completed]
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger Watchtower Webhook on Droplet
+        run: |
+          curl -f -X POST \
+            -H "Authorization: Bearer ${{ secrets.WATCHTOWER_TOKEN }}" \
+            "${{ secrets.DROPLET_WATCHTOWER_URL }}/v1/update"

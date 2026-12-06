@@ -1,14 +1,9 @@
-import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import crypto from 'crypto';
 import mongoose from 'mongoose';
 
-const app = express();
-const PORT = process.env.PORT || 3001;
-const MONGO_USER = process.env.MONGO_USER;
-const MONGO_PASSWORD = process.env.MONGO_PASSWORD;
-const MONGO_URI = `mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongo:27017/urlshortener?authSource=admin`;
+export const app = express();
 
 // --- Mongoose Schema & Model ---
 const urlSchema = new mongoose.Schema({
@@ -18,7 +13,7 @@ const urlSchema = new mongoose.Schema({
     createdAt: { type: Date, default: Date.now },
 });
 
-const Url = mongoose.model('Url', urlSchema);
+export const Url = mongoose.model('Url', urlSchema);
 
 // --- Middleware ---
 const corsOptions = {
@@ -42,7 +37,7 @@ app.get('/health', (req, res) => {
     res.status(503).json({ status: 'unhealthy', db: 'disconnected' });
 });
 
-// --- CRUD Operations ---
+// --- CRD Operations ---
 
 // CREATE: Shorten a new URL
 app.post('/api/urls', async (req, res) => {
@@ -152,16 +147,4 @@ app.use((err, req, res, next) => {
     res.status(500).json({ error: 'Something went wrong!' });
 });
 
-// --- Connect to MongoDB & Start Server ---
-mongoose
-    .connect(MONGO_URI)
-    .then(() => {
-        console.log('✅ Connected to MongoDB');
-        app.listen(PORT, '0.0.0.0', () => {
-            console.log(`🚀 Redirect service listening on port ${PORT}`);
-        });
-    })
-    .catch((err) => {
-        console.error('❌ MongoDB connection failed:', err);
-        process.exit(1);
-    });
+export default app;
