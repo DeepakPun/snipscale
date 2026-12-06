@@ -17,34 +17,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Generate .env from GitHub Secrets
-        run: |
-          cat << 'EOF' > .env
-          GITHUB_USERNAME=${{ secrets.GH_USERNAME }}
-          MONGO_USER=${{ secrets.MONGO_USER }}
-          MONGO_PASSWORD=${{ secrets.MONGO_PASSWORD }}
-          WATCHTOWER_TOKEN=${{ secrets.WATCHTOWER_TOKEN }}
-          ALLOWED_ORIGIN=${{ secrets.ALLOWED_ORIGIN }}
-          PORT=3001
-          REDIRECT_PORT=3001
-          EOF
-
-      - name: Copy compose.prod.yml, nginx.conf, scripts, and .env to Droplet
+      - name: Copy compose.prod.yml, nginx.conf, and scripts to Droplet
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.DROPLET_HOST }}
           username: ${{ secrets.DROPLET_USER }}
           key: ${{ secrets.DROPLET_SSH_KEY }}
-          source: "compose.prod.yml,nginx.conf,scripts,.env"
+          source: "compose.prod.yml,nginx.conf,scripts"
           target: "~/snipscale"
+          overwrite: true
 
-      - name: Run deployment script on Droplet
+      - name: Write .env and run deployment script on Droplet
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          GH_USERNAME: ${{ secrets.GH_USERNAME }}
+          MONGO_USER: ${{ secrets.MONGO_USER }}
+          MONGO_PASSWORD: ${{ secrets.MONGO_PASSWORD }}
+          WATCHTOWER_TOKEN: ${{ secrets.WATCHTOWER_TOKEN }}
+          ALLOWED_ORIGIN: ${{ secrets.ALLOWED_ORIGIN }}
         with:
           host: ${{ secrets.DROPLET_HOST }}
           username: ${{ secrets.DROPLET_USER }}
           key: ${{ secrets.DROPLET_SSH_KEY }}
+          envs: GH_USERNAME,MONGO_USER,MONGO_PASSWORD,WATCHTOWER_TOKEN,ALLOWED_ORIGIN
           script: |
             cd ~/snipscale
+            cat << EOF > .env
+            GITHUB_USERNAME=$GH_USERNAME
+            MONGO_USER=$MONGO_USER
+            MONGO_PASSWORD=$MONGO_PASSWORD
+            WATCHTOWER_TOKEN=$WATCHTOWER_TOKEN
+            ALLOWED_ORIGIN=$ALLOWED_ORIGIN
+            PORT=3001
+            REDIRECT_PORT=3001
+            EOF
             chmod +x ./scripts/*.sh
             ./scripts/run.sh prod
