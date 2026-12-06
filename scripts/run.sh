@@ -14,6 +14,7 @@ Available commands:
   dev:local  Start MongoDB in Docker + Next.js & Redirect Service locally (hot-reload)
   dev        Run full stack in Docker Compose dev mode (compose.dev.yml)
   prod       Build and run the full stack in production mode (compose.prod.yml)
+  ci:dry     Dry-run all GitHub Actions workflows locally via act
   down       Stop all running local dev servers and Docker Compose stacks
   clean      Stop everything and remove containers, volumes, local images & build cache
 
@@ -117,6 +118,39 @@ case "$MODE" in
     echo "   - Frontend: http://localhost:3000"
     echo "   - API:      http://localhost:3001/health"
     echo "💡 Run 'docker compose -f ${PROD_COMPOSE} logs -f' to stream logs or './scripts/run.sh down' to stop."
+    ;;
+
+      ci:dry)
+    if ! command -v act > /dev/null 2>&1; then
+      echo "❌ 'act' is not installed."
+      echo "💡 Install with: curl --proto '=https' --tlsv1.2 -sSf https://githubusercontent.com | sudo bash -s -- -b /usr/local/bin"
+      exit 1
+    fi
+
+    shopt -s nullglob
+    WORKFLOWS=(.github/workflows/*.yml .github/workflows/*.yaml)
+    shopt -u nullglob
+
+    if [ ${#WORKFLOWS[@]} -eq 0 ]; then
+      echo "❌ No workflow files found in .github/workflows/"
+      exit 1
+    fi
+
+    SECRET_ARGS=()
+    if [ -f ".env" ]; then
+      SECRET_ARGS=(--secret-file .env)
+    else
+      echo "⚠️  No .env file found; running without --secret-file..."
+    fi
+
+    echo "🧪 Running act dry-run across ${#WORKFLOWS[@]} workflow(s)..."
+    for wf in "${WORKFLOWS[@]}"; do
+      echo "--------------------------------------------------"
+      echo "📄 Checking: $wf"
+      act workflow_dispatch -n -W "$wf" "${SECRET_ARGS[@]}"
+    done
+    echo "--------------------------------------------------"
+    echo "✅ All ${#WORKFLOWS[@]} workflow(s) passed dry-run!"
     ;;
 
   down)
