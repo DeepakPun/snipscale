@@ -87,15 +87,15 @@ services:
       - snipscale-net
 
   watchtower:
-    image: containrrr/watchtower
+    image: nickfedor/watchtower
     container_name: snipscale-watchtower
     restart: unless-stopped
     expose:
       - "8080"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - /root/.docker/config.json:/config.json:ro
     environment:
+      DOCKER_API_VERSION: "1.44"
       WATCHTOWER_HTTP_API_UPDATE: "true"
       WATCHTOWER_HTTP_API_TOKEN: ${WATCHTOWER_TOKEN}
       WATCHTOWER_HTTP_API_PERIODIC_POLLS: "false"

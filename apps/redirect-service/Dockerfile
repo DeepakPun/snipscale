@@ -17,10 +17,11 @@ ENV NODE_ENV=production
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY index.js ./
+COPY server.js ./
 
 # Run as non-root user for container security
 USER node
 
 EXPOSE 3001
 
-CMD ["node", "index.js"]
+CMD ["node", "server.js"]
