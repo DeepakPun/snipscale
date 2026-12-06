@@ -24,6 +24,7 @@ jobs:
           MONGO_USER=${{ secrets.MONGO_USER }}
           MONGO_PASSWORD=${{ secrets.MONGO_PASSWORD }}
           WATCHTOWER_TOKEN=${{ secrets.WATCHTOWER_TOKEN }}
+          ALLOWED_ORIGIN=${{ secrets.ALLOWED_ORIGIN }}
           PORT=3001
           REDIRECT_PORT=3001
           EOF
