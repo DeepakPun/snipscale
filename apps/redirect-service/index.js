@@ -2,8 +2,31 @@ import express from 'express';
 import cors from 'cors';
 import crypto from 'crypto';
 import mongoose from 'mongoose';
+import rateLimit from 'express-rate-limit';
 
 export const app = express();
+
+app.set('trust proxy', 1);
+const createUrlLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 20, // limit each IP to 20 requests per windowMs
+    standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
+    legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+    skip: () => process.env.NODE_ENV === 'test', // Skip rate limiting in test environment
+    message: { success: false, error: 'Too many requests, please try again later.' },
+});
+
+const generalLimiter = rateLimit({
+    windowMs: 1 * 60 * 1000, // 1 minute
+    max: 120, // limit each IP to 120 requests per windowMs
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: () => process.env.NODE_ENV === 'test',
+    message: { success: false, error: 'Too many requests, please try again later.' },
+});
+
+// Apply rate limiting middleware
+app.use(generalLimiter);
 
 // --- Mongoose Schema & Model ---
 const urlSchema = new mongoose.Schema({
@@ -22,6 +45,47 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.use(express.json());
 
+function validateUrl(rawUrl) {
+    if (typeof rawUrl !== 'string' || rawUrl.length > 2048) {
+        return { valid: false, reason: 'URL must be a string under 2048 characters' };
+    }
+
+    let parsed;
+    try {
+        parsed = new URL(rawUrl.trim());
+    } catch {
+        return { valid: false, reason: 'Invalid URL format' };
+    }
+
+    // 1. Only allow standard web protocols (blocks javascript:, data:, file:, ftp:, etc.)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return { valid: false, reason: 'Only http:// and https:// URLs are allowed' };
+    }
+
+    // 2. Block localhost, loopback, and private/internal IP ranges (SSRF & open-redirect protection)
+    const hostname = parsed.hostname.toLowerCase();
+    const blockedHosts = ['localhost', '127.0.0.1', '0.0.0.0', '::1', '[::1]'];
+    const isPrivateIp =
+        /^10\./.test(hostname) ||
+        /^192\.168\./.test(hostname) ||
+        /^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname) ||
+        /^169\.254\./.test(hostname);
+
+    if (blockedHosts.includes(hostname) || isPrivateIp || !hostname.includes('.')) {
+        return { valid: false, reason: 'Local or private network URLs are not allowed' };
+    }
+
+    // 3. Prevent self-referential redirect loops
+    if (
+        hostname === 'https://deepakpun.com' || hostname.endsWith('.https://deepakpun.com') ||
+        hostname === 'https://labs.deepakpun.com' || hostname.endsWith('.https://labs.deepakpun.com')
+    ) {
+        return { valid: false, reason: 'Cannot shorten URLs pointing to these domains' };
+    }
+
+    return { valid: true, normalizedUrl: parsed.toString() };
+}
+
 // Basic request logger
 app.use((req, res, next) => {
     console.log(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl}`);
@@ -39,18 +103,40 @@ app.get('/health', (req, res) => {
 
 // --- CRD Operations ---
 
+const MAX_SANDBOX_URLS = 25;
+
 // CREATE: Shorten a new URL
-app.post('/api/urls', async (req, res) => {
+app.post('/api/urls', createUrlLimiter, async (req, res) => {
     const { originalUrl } = req.body;
 
     if (!originalUrl) {
         return res.status(400).json({ error: 'originalUrl is required' });
     }
 
+    const validation = validateUrl(originalUrl);
+    if (!validation.valid) {
+        return res.status(400).json({ error: validation.reason });
+    }
+
     const shortCode = crypto.randomBytes(3).toString('hex');
 
     try {
-        const newUrl = await Url.create({ shortCode, originalUrl });
+        const newUrl = await Url.create({
+            shortCode,
+            originalUrl: validation.normalizedUrl,
+        });
+
+        // Keep only the newest MAX_SANDBOX_URLS entries
+        const totalUrls = await Url.countDocuments();
+        if (totalUrls > MAX_SANDBOX_URLS) {
+            const oldestUrls = await Url.find()
+                .sort({ createdAt: 1 })
+                .limit(totalUrls - MAX_SANDBOX_URLS)
+                .select('_id');
+
+            await Url.deleteMany({ _id: { $in: oldestUrls.map((u) => u._id) } });
+        }
+
         res.status(201).json(newUrl);
     } catch (err) {
         console.error('Error creating short URL:', err);
@@ -58,14 +144,24 @@ app.post('/api/urls', async (req, res) => {
     }
 });
 
-// READ ALL: List all shortened URLs
+// READ ALL: List all shortened URLs with summary metadata
 app.get('/api/urls', async (req, res) => {
     try {
-        const urls = await Url.find().sort({ createdAt: -1 });
-        res.status(200).json(urls);
+        const urls = await Url.find().sort({ createdAt: -1 }).lean();
+        const totalClicks = urls.reduce((sum, item) => sum + (item.clicks || 0), 0);
+
+        res.status(200).json({
+            success: true,
+            count: urls.length,
+            totalClicks,
+            data: urls,
+        });
     } catch (err) {
         console.error('Error fetching URLs:', err);
-        res.status(500).json({ error: 'Internal server error' });
+        res.status(500).json({
+            success: false,
+            error: 'Internal server error',
+        });
     }
 });
 

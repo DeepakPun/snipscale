@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, FormEvent } from "react";
+import { useState, useEffect } from "react";
+import type { FormEvent } from "react";
 
 interface ShortUrl {
   _id: string;
@@ -11,6 +12,8 @@ interface ShortUrl {
 }
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
+const EXAMPLE_URL = "https://notes.deepakpun.com/notes/en/microservices-architecture/";
+const MAX_SANDBOX_URLS = 25;
 
 export default function Home() {
   const [originalUrl, setOriginalUrl] = useState("");
@@ -18,12 +21,21 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const extractUrls = (payload: unknown): ShortUrl[] => {
+    if (Array.isArray(payload)) return payload;
+    if (payload && typeof payload === "object" && "data" in payload) {
+      const data = (payload as { data?: unknown }).data;
+      return Array.isArray(data) ? data : [];
+    }
+    return [];
+  };
+
   const fetchUrls = async () => {
     try {
       const res = await fetch(`${API_URL}/api/urls`);
       if (!res.ok) throw new Error("Failed to fetch URLs");
-      const data = await res.json();
-      setUrls(data);
+      const payload = await res.json();
+      setUrls(extractUrls(payload));
     } catch (err) {
       console.error(err);
       setError("Could not connect to Redirect Service.");
@@ -37,9 +49,9 @@ export default function Home() {
       try {
         const res = await fetch(`${API_URL}/api/urls`);
         if (!res.ok) throw new Error("Failed to fetch URLs");
-        const data = await res.json();
+        const payload = await res.json();
         if (!ignore) {
-          setUrls(data);
+          setUrls(extractUrls(payload));
         }
       } catch (err) {
         if (!ignore) {
@@ -70,13 +82,16 @@ export default function Home() {
         body: JSON.stringify({ originalUrl }),
       });
 
-      if (!res.ok) throw new Error("Failed to shorten URL");
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Failed to shorten URL");
+      }
 
       setOriginalUrl("");
       await fetchUrls();
     } catch (err) {
       console.error(err);
-      setError("Error creating short URL. Check backend logs.");
+      setError(err instanceof Error ? err.message : "Error creating short URL. Check backend logs.");
     } finally {
       setLoading(false);
     }
@@ -99,37 +114,59 @@ export default function Home() {
     <main className="min-h-screen bg-slate-950 text-slate-100 px-4 py-6 sm:p-8 md:p-12">
       <div className="max-w-3xl mx-auto space-y-8">
         {/* Header */}
-        <header className="border-b border-slate-800 pb-6">
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
-            SnipScale
-          </h1>
-          <p className="text-slate-400 text-base sm:text-sm mt-2 break-all">
-            Cloud-Native URL Shortener • Connected to{" "}
-            <code className="text-emerald-400">{API_URL}</code>
+        <header className="border-b border-slate-800 pb-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
+              SnipScale
+            </h1>
+            <span className="rounded-full bg-amber-950/60 border border-amber-800/60 px-3 py-1 text-xs font-medium text-amber-300">
+              DevOps Sandbox • Public Lab
+            </span>
+          </div>
+
+          <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
+            A decoupled, microservice-based URL shortener. Paste any long link below to generate a short redirect slug and track live click counts.
           </p>
-          <p className="text-slate-400 text-sm mt-1">
-            Made with ❤️ and ☕
+
+          <p className="text-slate-400 text-xs sm:text-sm break-all">
+            Connected to <code className="text-emerald-400">{API_URL}</code> • Made with ❤ and ☕
           </p>
         </header>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3">
-          <input
-            type="url"
-            required
-            placeholder="https://example.com"
-            value={originalUrl}
-            onChange={(e) => setOriginalUrl(e.target.value)}
-            className="flex-1 rounded-lg bg-slate-900 border border-slate-700 px-4 py-3.5 sm:py-3 text-base sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-          />
-          <button
-            type="submit"
-            disabled={loading}
-            className="rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 px-6 py-3.5 sm:py-3 text-base sm:text-sm font-semibold text-white transition cursor-pointer"
-          >
-            {loading ? "Shortening..." : "Shorten URL"}
-          </button>
-        </form>
+        {/* Form & Sandbox Notice */}
+        <section className="space-y-3">
+          <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3">
+            <input
+              type="url"
+              required
+              placeholder={EXAMPLE_URL}
+              value={originalUrl}
+              onChange={(e) => setOriginalUrl(e.target.value)}
+              className="flex-1 rounded-lg bg-slate-900 border border-slate-700 px-4 py-3.5 sm:py-3 text-base sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+            />
+            <button
+              type="submit"
+              disabled={loading}
+              className="rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 px-6 py-3.5 sm:py-3 text-base sm:text-sm font-semibold text-white transition cursor-pointer"
+            >
+              {loading ? "Shortening..." : "Shorten URL"}
+            </button>
+          </form>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-400">
+            <button
+              type="button"
+              onClick={() => setOriginalUrl(EXAMPLE_URL)}
+              className="text-left text-emerald-400 hover:text-emerald-300 underline cursor-pointer w-fit"
+            >
+              Try example URL (Microservices Architecture Note)
+            </button>
+            <span>
+              Lab notice: To keep the sandbox tidy, only the latest{" "}
+              <strong className="text-slate-300">{MAX_SANDBOX_URLS}</strong> links are kept.
+            </span>
+          </div>
+        </section>
 
         {error && (
           <div className="rounded-lg bg-red-950/60 border border-red-800 p-4 text-base sm:text-sm text-red-300">
@@ -153,11 +190,11 @@ export default function Home() {
 
           {urls.length === 0 ? (
             <p className="text-slate-500 text-base sm:text-sm py-8 text-center border border-dashed border-slate-800 rounded-lg px-4">
-              No shortened links yet. Paste a URL above to get started.
+              No shortened links yet. Paste a URL above (or click &ldquo;Try example URL&rdquo;) to get started.
             </p>
           ) : (
             <>
-              {/* Mobile Card View (< 768px): Zero horizontal scroll, larger fonts */}
+              {/* Mobile Card View (< 768px) */}
               <div className="space-y-3 md:hidden">
                 {urls.map((item) => (
                   <div
@@ -194,7 +231,7 @@ export default function Home() {
                 ))}
               </div>
 
-              {/* Desktop Table View (>= 768px): Fixed column widths so truncation works */}
+              {/* Desktop Table View (>= 768px) */}
               <div className="hidden md:block rounded-lg border border-slate-800 overflow-hidden">
                 <table className="w-full table-fixed text-left text-sm">
                   <thead className="bg-slate-900 text-slate-400 uppercase text-xs">
@@ -221,7 +258,7 @@ export default function Home() {
                         <td className="px-4 py-3 text-slate-300 truncate" title={item.originalUrl}>
                           {item.originalUrl}
                         </td>
-                        <td className="px-4 py-3 text-center font-semibold">
+                        <td className="px-4 py-3 text-center font-medium text-slate-200">
                           {item.clicks}
                         </td>
                         <td className="px-4 py-3 text-right">

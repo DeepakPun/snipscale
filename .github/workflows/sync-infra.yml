@@ -53,3 +53,4 @@ jobs:
             EOF
             chmod +x ./scripts/*.sh
             ./scripts/run.sh prod
+            docker compose -f compose.prod.yml restart nginx
