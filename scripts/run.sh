@@ -14,12 +14,16 @@ Available commands:
   dev:local  Start MongoDB in Docker + Next.js & Redirect Service locally (hot-reload)
   dev        Run full stack in Docker Compose dev mode (compose.dev.yml)
   prod       Build and run the full stack in production mode (compose.prod.yml)
+  logs [dev|prod] [service] [--tail N] [-f]  Show logs (default: prod, last 100 lines, no follow)
   ci:dry     Dry-run all GitHub Actions workflows locally via act
   down       Stop all running local dev servers and Docker Compose stacks
   clean      Stop everything and remove containers, volumes, local images & build cache
 
 Example:
   ./scripts/run.sh dev:local
+  ./scripts/run.sh logs prod
+  ./scripts/run.sh logs dev mongo --tail 50
+  ./scripts/run.sh logs prod frontend -f
 EOF
 }
 
@@ -77,7 +81,7 @@ stop_local_procs() {
 case "$MODE" in
   dev:local)
     stop_local_procs
-    echo "🛠️  Starting SnipScale in DEV:LOCAL mode (Docker Mongo + local hot-reload)..."
+    echo "🛠  Starting SnipScale in DEV:LOCAL mode (Docker Mongo + local hot-reload)..."
 
     echo "📦 Starting MongoDB container from ${DEV_COMPOSE}..."
     docker compose -f "$DEV_COMPOSE" up -d --wait mongo
@@ -117,7 +121,88 @@ case "$MODE" in
     echo "✅ Stack is running:"
     echo "   - App:    https://labs.deepakpun.com"
     echo "   - Health: https://labs.deepakpun.com/health"
-    echo "💡 Run 'docker compose -f ${PROD_COMPOSE} logs -f' to stream logs or './scripts/run.sh down' to stop."
+    echo "💡 Run './scripts/run.sh logs prod -f' to stream logs or './scripts/run.sh down' to stop."
+    ;;
+
+  logs)
+    # Defaults: prod, last 100 lines, no follow
+    TAIL="100"
+    FOLLOW="false"
+    TARGET_COMPOSE="$PROD_COMPOSE"
+    TARGET_LABEL="PROD"
+    SERVICES=()
+
+    # Drop "logs" so $1 is now the first logs arg
+    shift
+
+    # Parse: [dev|prod|dev:local] [service...] [--tail N] [--tail=N] [-f|--follow]
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        dev|dev:local)
+          TARGET_COMPOSE="$DEV_COMPOSE"
+          TARGET_LABEL="DEV"
+          shift
+          ;;
+        prod)
+          TARGET_COMPOSE="$PROD_COMPOSE"
+          TARGET_LABEL="PROD"
+          shift
+          ;;
+        -f|--follow)
+          FOLLOW="true"
+          shift
+          ;;
+        --tail)
+          if [ $# -lt 2 ]; then
+            echo "❌ --tail requires a number, e.g. --tail 50"
+            exit 1
+          fi
+          TAIL="$2"
+          shift 2
+          ;;
+        --tail=*)
+          TAIL="${1#--tail=}"
+          shift
+          ;;
+        -h|--help|help)
+          echo "Usage: ./scripts/run.sh logs [dev|prod] [service] [--tail N] [-f]"
+          echo "  Default: prod, last 100 lines, no follow"
+          echo "  Example: ./scripts/run.sh logs prod frontend --tail 50"
+          exit 0
+          ;;
+        *)
+          SERVICES+=("$1")
+          shift
+          ;;
+      esac
+    done
+
+    if [ ! -f "$TARGET_COMPOSE" ]; then
+      echo "❌ Compose file not found: $TARGET_COMPOSE"
+      exit 1
+    fi
+
+    if [ "$TARGET_LABEL" = "DEV" ]; then
+      echo "📋 Showing DEV logs (last ${TAIL} lines) from ${TARGET_COMPOSE}..."
+      echo "💡 Note: in dev:local, frontend / redirect-service logs are in the run.sh terminal, only mongo is in Docker."
+    else
+      echo "📋 Showing PROD logs (last ${TAIL} lines) from ${TARGET_COMPOSE}..."
+    fi
+
+    if [ ${#SERVICES[@]} -gt 0 ]; then
+      echo "   Service(s): ${SERVICES[*]}"
+      if [ "$FOLLOW" = "true" ]; then
+        docker compose -f "$TARGET_COMPOSE" logs --tail="$TAIL" -f "${SERVICES[@]}"
+      else
+        docker compose -f "$TARGET_COMPOSE" logs --tail="$TAIL" "${SERVICES[@]}"
+      fi
+    else
+      if [ "$FOLLOW" = "true" ]; then
+        docker compose -f "$TARGET_COMPOSE" logs --tail="$TAIL" -f
+      else
+        docker compose -f "$TARGET_COMPOSE" logs --tail="$TAIL"
+      fi
+    fi
     ;;
 
     ci:dry)
@@ -140,7 +225,7 @@ case "$MODE" in
     if [ -f ".env" ]; then
       SECRET_ARGS=(--secret-file .env)
     else
-      echo "⚠️  No .env file found; running without --secret-file..."
+      echo "⚠  No .env file found; running without --secret-file..."
     fi
 
     echo "🧪 Running act dry-run across ${#WORKFLOWS[@]} workflow(s)..."
